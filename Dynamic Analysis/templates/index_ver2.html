@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Malware Upload Portal</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #000;
+            color: #0f0;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .matrix-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            opacity: 0.9;
+        }
+
+        .circuit-pattern {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(90deg, rgba(0, 255, 0, 0.1) 1px, transparent 1px),
+                linear-gradient(rgba(0, 255, 0, 0.1) 1px, transparent 1px);
+            background-size: 50px 50px;
+        }
+
+        .content {
+            position: relative;
+            z-index: 1;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .upload-container {
+            background: rgba(0, 20, 0, 0.9);
+            border: 2px solid #0f0;
+            border-radius: 10px;
+            padding: 60px 80px;
+            box-shadow: 0 0 30px rgba(0, 255, 0, 0.3),
+                        inset 0 0 20px rgba(0, 255, 0, 0.1);
+            max-width: 800px;
+            width: 100%;
+            position: relative;
+        }
+        .upload-container:hover{
+            scale: 1.005;
+            box-shadow: #ff0000;
+        }
+
+        .circuit-corner {
+            position: absolute;
+            width: 100px;
+            height: 100px;
+        }
+
+        .circuit-corner.top-left {
+            top: -2px;
+            left: -2px;
+            border-top: 2px solid #0f0;
+            border-left: 2px solid #0f0;
+        }
+
+        .circuit-corner.top-right {
+            top: -2px;
+            right: -2px;
+            border-top: 2px solid #0f0;
+            border-right: 2px solid #0f0;
+        }
+
+        .circuit-corner.bottom-left {
+            bottom: -2px;
+            left: -2px;
+            border-bottom: 2px solid #0f0;
+            border-left: 2px solid #0f0;
+        }
+
+        .circuit-corner.bottom-right {
+            bottom: -2px;
+            right: -2px;
+            border-bottom: 2px solid #0f0;
+            border-right: 2px solid #0f0;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 2.5em;
+            margin-bottom: 40px;
+            text-shadow: 0 0 10px #0f0;
+            letter-spacing: 2px;
+        }
+
+        .upload-area {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            flex: 1;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .file-label {
+            display: block;
+            padding: 15px 20px;
+            background: rgba(0, 50, 0, 0.5);
+            border: 1px solid #0f0;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-align: center;
+        }
+
+        .file-label:hover {
+            background: rgba(0, 80, 0, 0.7);
+            box-shadow: 0 0 15px rgba(0, 255, 0, 0.5);
+        }
+
+        .file-name {
+            color: #0f0;
+            font-size: 0.9em;
+        }
+
+        .upload-btn {
+            padding: 15px 40px;
+            background: #0f0;
+            color: #000;
+            border: none;
+            border-radius: 5px;
+            font-size: 1em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-family: 'Courier New', monospace;
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.5);
+        }
+
+        .upload-btn:hover {
+            background: #00ff00;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.8);
+            transform: scale(1.05);
+        }
+
+        .upload-btn:disabled {
+            background: #0a0;
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+
+        .result-container {
+            margin-top: 30px;
+            padding: 20px;
+            background: rgba(0, 50, 0, 0.3);
+            border: 1px solid #0f0;
+            border-radius: 5px;
+            display: none;
+        }
+
+        .result-container.show {
+            display: block;
+            animation: fadeIn 0.5s;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .result-item {
+            margin: 10px 0;
+            padding: 8px;
+            border-left: 3px solid #0f0;
+            padding-left: 15px;
+        }
+
+        .result-label {
+            color: #0f0;
+            font-weight: bold;
+        }
+
+        .result-value {
+            color: #00ff00;
+            margin-left: 10px;
+            word-break: break-all;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            display: none;
+        }
+
+        .loading.show {
+            display: block;
+        }
+
+        .spinner {
+            border: 3px solid rgba(0, 255, 0, 0.3);
+            border-top: 3px solid #0f0;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error {
+            color: #ff0000;
+            text-shadow: 0 0 5px #ff0000;
+        }
+
+        .code-line {
+            position: absolute;
+            font-size: 0.7em;
+            color: #0f0;
+            opacity: 0.3;
+            white-space: nowrap;
+        }
+
+        @keyframes scroll-left {
+            from { transform: translateX(100%); }
+            to { transform: translateX(-100%); }
+        }
+    </style>
+</head>
+<body>
+    <div class="matrix-bg">
+        <div class="circuit-pattern"></div>
+    </div>
+
+    <div class="content">
+        <div class="upload-container">
+            <div class="circuit-corner top-left"></div>
+            <div class="circuit-corner top-right"></div>
+            <div class="circuit-corner bottom-left"></div>
+            <div class="circuit-corner bottom-right"></div>
+
+            <h1>Upload .EXE for Analysis</h1>
+
+            <div class="upload-area">
+                <div class="file-input-wrapper">
+                    <input type="file" id="fileInput" accept=".exe">
+                    <label for="fileInput" class="file-label">
+                        <span class="file-name" id="fileName">No file selected</span>
+                    </label>
+                </div>
+                <button class="upload-btn" id="uploadBtn" disabled>Upload and Analyze</button>
+            </div>
+
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <div>Analyzing binary...</div>
+            </div>
+
+            <!-- <div class="result-container" id="resultContainer">
+                <div id="resultContent"></div>
+            </div> -->
+        </div>
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('fileInput');
+        const fileName = document.getElementById('fileName');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const loading = document.getElementById('loading');
+        const resultContainer = document.getElementById('resultContainer');
+        const resultContent = document.getElementById('resultContent');
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                fileName.textContent = e.target.files[0].name;
+                uploadBtn.disabled = false;
+            } else {
+                fileName.textContent = 'No file selected';
+                uploadBtn.disabled = true;
+            }
+        });
+
+    uploadBtn.addEventListener('click', async () => {
+
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    uploadBtn.disabled = true;
+    loading.classList.add('show');
+
+    try {
+
+        const response = await fetch('/upload', {
+            method: 'POST',
+            body: formData
+        });
+
+        // const data = await response.json();
+        const data = await response.json();
+
+        if(!data.task_id){
+            alert("Upload failed: No task id returned");
+            return;
+        }
+
+        window.location.href = `/results.html?task_id=${data.task_id}`;
+        // window.location.href = `/results.html?task_id=${data.task_id}`;
+
+    } catch (error) {
+
+        loading.classList.remove('show');
+        uploadBtn.disabled = false;
+        alert("Upload failed: " + error.message);
+
+    }
+});
+
+        // Matrix rain effect
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        document.querySelector('.matrix-bg').appendChild(canvas);
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        const chars = '01アイウエオカキクケコサシスセソタチツテトナニヌネノ';
+        const fontSize = 14;
+        const columns = canvas.width / fontSize;
+        const drops = Array(Math.floor(columns)).fill(1);
+
+        function drawMatrix() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.fillStyle = '#0f0';
+            ctx.font = fontSize + 'px monospace';
+
+            for (let i = 0; i < drops.length; i++) {
+                const text = chars[Math.floor(Math.random() * chars.length)];
+                ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+
+                if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+                    drops[i] = 0;
+                }
+                drops[i]++;
+            }
+        }
+
+        setInterval(drawMatrix, 50);
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+    </script>
+</body>
+</html>

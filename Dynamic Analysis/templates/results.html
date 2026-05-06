@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Binary Analyzer  // Results</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --green: #00ff88;
+    --green-dim: #00cc66;
+    --green-dark: #003322;
+    --green-glow: rgba(0,255,136,0.15);
+    --red: #ff3355;
+    --orange: #ffaa00;
+    --bg: #000000;
+    --panel: #050f0a;
+    --border: rgba(0,255,136,0.3);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--green);
+    font-family: 'Share Tech Mono', monospace;
+    overflow: hidden;
+  }
+
+  /* Grid bg */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,136,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,136,0.025) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.12) 2px, rgba(0,0,0,0.12) 4px);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* ─── LOADING OVERLAY ─── */
+  #loadingOverlay {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 32px;
+    transition: opacity 0.8s ease;
+  }
+  #loadingOverlay.hide {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .loader-logo {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.4rem;
+    font-weight: 900;
+    letter-spacing: 0.2em;
+    color: var(--green);
+    text-shadow: 0 0 30px var(--green);
+  }
+  .loader-logo span { color: var(--red); }
+
+  .spinner-wrap {
+    position: relative;
+    width: 100px;
+    height: 100px;
+  }
+  .spinner-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    animation: spin 1.2s linear infinite;
+  }
+  .spinner-ring:nth-child(1) {
+    border-top-color: var(--green);
+    box-shadow: 0 0 15px var(--green);
+  }
+  .spinner-ring:nth-child(2) {
+    inset: 8px;
+    border-right-color: rgba(0,255,136,0.5);
+    animation-direction: reverse;
+    animation-duration: 0.9s;
+  }
+  .spinner-ring:nth-child(3) {
+    inset: 18px;
+    border-bottom-color: rgba(0,255,136,0.25);
+    animation-duration: 1.5s;
+  }
+  .spinner-core {
+    position: absolute;
+    inset: 38px;
+    background: var(--green);
+    border-radius: 50%;
+    animation: pulse-core 1.2s ease-in-out infinite;
+    box-shadow: 0 0 12px var(--green);
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse-core { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(0.6);opacity:0.4} }
+
+  .loader-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.75rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--green);
+    text-shadow: 0 0 15px var(--green);
+  }
+
+  .loader-bar-wrap {
+    width: 320px;
+    height: 2px;
+    background: rgba(0,255,136,0.1);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .loader-bar {
+    height: 100%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: loader-progress 10s linear forwards;
+  }
+  @keyframes loader-progress { 0%{width:0%} 90%{width:88%} 100%{width:95%} }
+
+  .fact-box {
+    width: 360px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 16px 20px;
+    background: rgba(0,255,136,0.03);
+    text-align: center;
+    position: relative;
+    min-height: 72px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .fact-box::before {
+    content: 'MALWARE FACT';
+    position: absolute;
+    top: -8px; left: 50%; transform: translateX(-50%);
+    background: #000;
+    padding: 0 10px;
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    opacity: 0.5;
+  }
+  #factText {
+    font-size: 0.72rem;
+    line-height: 1.6;
+    opacity: 0.75;
+    letter-spacing: 0.04em;
+    transition: opacity 0.5s ease;
+  }
+
+  /* ─── MAIN LAYOUT ─── */
+  #appShell {
+    position: relative;
+    z-index: 5;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+  }
+  #appShell.visible { opacity: 1; }
+
+  /* Header */
+  .header {
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    background: rgba(0,0,0,0.9);
+    flex-shrink: 0;
+    backdrop-filter: blur(10px);
+  }
+  .logo {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.95rem;
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    color: var(--green);
+    text-shadow: 0 0 15px var(--green);
+  }
+  .logo span { color: var(--red); }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 0.65rem;
+    opacity: 0.5;
+    letter-spacing: 0.1em;
+  }
+  .back-link {
+    color: var(--green);
+    text-decoration: none;
+    border: 1px solid var(--border);
+    padding: 4px 12px;
+    border-radius: 3px;
+    font-size: 1.5rem;
+    letter-spacing: 0.1em;
+    transition: all 0.2s;
+    opacity: 1;
+  }
+  .back-link:hover { background: rgba(0,255,136,0.1); }
+
+  /* Score Section */
+  .score-section {
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    background: rgba(0,0,0,0.4);
+    flex-shrink: 0;
+  }
+  .score-meter-wrap {
+    position: relative;
+    flex-shrink: 0;
+  }
+  .score-svg { display: block; }
+  .score-val {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .score-number {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 2.2rem;
+    font-weight: 900;
+    line-height: 1;
+    color: var(--green);
+    text-shadow: 0 0 20px var(--green);
+  }
+  .score-label {
+    font-size: 0.55rem;
+    opacity: 0.4;
+    letter-spacing: 0.15em;
+    margin-top: 2px;
+  }
+  .score-info {
+    flex: 1;
+  }
+  .score-verdict {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 2.5rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--green);
+    text-shadow: 0 0 15px rgba(0,255,136,0.5);
+    margin-bottom: 6px;
+  }
+  .score-meta {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .score-chip {
+    font-size: 0.65rem;
+    letter-spacing: 0.08em;
+    border: 1px solid var(--border);
+    padding: 4px 12px;
+    border-radius: 20px;
+    opacity: 0.6;
+    background: rgba(0,255,136,0.04);
+  }
+  .score-chip strong { color: var(--green); opacity: 1; }
+
+  .task-id-display {
+    font-size: 0.62rem;
+    opacity: 0.25;
+    letter-spacing: 0.1em;
+    margin-top: 12px;
+  }
+
+  /* Panels grid */
+  .panels-container {
+    flex: 1;
+    overflow: hidden;
+    padding: 16px 24px 20px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    min-height: 0;
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    display: flex;
+    flex-direction: column;
+    min-height: 300px;
+    position: relative;
+    overflow: hidden;
+    transition: box-shadow 0.3s ease;
+    box-shadow: 0 0 20px rgba(0,255,136,0.04);
+  }
+  .panel:hover { box-shadow: 0 0 30px rgba(0,255,136,0.10); }
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 20px; right: 20px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(0,255,136,0.6), transparent);
+  }
+
+  .panel.maximized {
+    position: fixed;
+    inset: 60px 20px 20px;
+    z-index: 100;
+    box-shadow: 0 0 60px rgba(0,255,136,0.2);
+  }
+
+  .panel-header {
+    padding: 12px 14px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    background: rgba(0,255,136,0.02);
+  }
+  .panel-title {
+    font-family: 'Orbitron', sans-serif;
+    /* font-size: 0.65rem; */
+    font-size: 3rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--green);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel-dot {
+    width: 6px; height: 6px;
+    background: var(--green);
+    border-radius: 50%;
+    box-shadow: 0 0 6px var(--green);
+    animation: blink 2s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .panel-actions {
+    display: flex;
+    gap: 6px;
+  }
+  .panel-btn {
+    background: transparent;
+    border: 1px solid rgba(0,255,136,0.2);
+    color: rgba(0,255,136,0.5);
+    font-size: 0.65rem;
+    padding: 3px 8px;
+    cursor: pointer;
+    border-radius: 2px;
+    font-family: 'Share Tech Mono', monospace;
+    letter-spacing: 0.05em;
+    transition: all 0.2s;
+  }
+  .panel-btn:hover {
+    border-color: var(--green);
+    color: var(--green);
+    background: rgba(0,255,136,0.08);
+  }
+
+  .panel-body {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 16px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0,255,136,0.3) transparent;
+  }
+  .panel-body::-webkit-scrollbar { width: 4px; }
+  .panel-body::-webkit-scrollbar-track { background: transparent; }
+  .panel-body::-webkit-scrollbar-thumb { background: rgba(0,255,136,0.3); border-radius: 2px; }
+
+  /* Dynamic panel content */
+  .dynamic-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(0,255,136,0.08);
+    font-size: 0.72rem;
+    letter-spacing: 0.05em;
+  }
+  .dynamic-row:last-child { border-bottom: none; }
+  .dynamic-key { opacity: 0.4; text-transform: uppercase; font-size: 1rem; }
+  .dynamic-val { color: var(--green); font-size: 1rem; }
+  .confidence-bar-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .confidence-bar {
+    width: 80px;
+    height: 3px;
+    background: rgba(0,255,136,0.1);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .confidence-fill {
+    height: 100%;
+    background: var(--green);
+    box-shadow: 0 0 6px var(--green);
+    transition: width 1s ease;
+  }
+
+  /* Static panel */
+  .json-pre {
+    font-size: 0.68rem;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: rgba(0,255,136,0.8);
+  }
+  .json-key { color: rgba(0,255,136,0.5); }
+  .json-string { color: #aaffcc; }
+  .json-number { color: #ffdd77; }
+  .json-bool { color: #ff88aa; }
+
+  /* Pseudo panel */
+  .pseudo-pre {
+    font-size: 0.7rem;
+    line-height: 1.8;
+    white-space: pre;
+    overflow-x: auto;
+    color: rgba(0,255,136,0.85);
+  }
+  .pseudo-comment { color: rgba(0,255,136,0.3); }
+  .pseudo-keyword { color: #88ddff; }
+  .pseudo-func { color: #ffdd77; }
+  .pseudo-string { color: #aaffcc; }
+  .pseudo-paren { color: rgba(0,255,136,0.5); }
+
+  /* Error state */
+  .error-state {
+    text-align: center;
+    padding: 60px 20px;
+    opacity: 0.5;
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+  }
+  .error-state .err-icon { font-size: 3rem; display: block; margin-bottom: 16px; }
+
+  .cape-link:hover { color: #11883e; border-color: var(--green); box-shadow: 0 0 18px rgba(0,255,136,0.3); }
+  .cape-link:hover::before { transform: scaleX(1); }
+  .cape-link-icon, .cape-link-text, .cape-link-arrow { position: relative; z-index: 1; }
+  .cape-link-icon { font-size: 1rem; }
+  .cape-link-text { flex: 1; }
+  .cape-link-sub { display: block; font-size: 0.6rem; opacity: 0.5; margin-top: 2px; letter-spacing: 0.05em; }
+  .cape-link-arrow { opacity: 0.5; font-size: 0.8rem; transition: transform 0.2s; }
+  .cape-link:hover .cape-link-arrow { transform: translateX(3px); opacity: 1; }
+
+
+</style>
+</head>
+<body>
+
+<!-- Loading Overlay -->
+<div id="loadingOverlay">
+  <div class="loader-logo">BINARY<span>ANALYSIS</span></div>
+  <div class="spinner-wrap">
+    <div class="spinner-ring"></div>
+    <div class="spinner-ring"></div>
+    <div class="spinner-ring"></div>
+    <div class="spinner-core"></div>
+  </div>
+  <div class="loader-title">Running Malware Analysis...</div>
+  <div class="loader-bar-wrap"><div class="loader-bar"></div></div>
+  <div class="fact-box">
+    <div id="factText">Initializing sandbox environment...</div>
+  </div>
+</div>
+
+<!-- App Shell (hidden until results arrive) -->
+<div id="appShell">
+  <header class="header">
+    <div class="logo">BINARY<span>ANALYSIS</span></div>
+    <div class="header-right">
+      <span id="headerTaskId">TASK: —</span>
+      <a href="/" class="back-link">⬡ NEW SAMPLE</a>
+    </div>
+  </header>
+
+  <!-- Score Panel -->
+  <div class="score-section">
+    <div class="score-meter-wrap">
+      <svg class="score-svg" width="100" height="100" viewBox="0 0 100 100">
+        <!-- Track -->
+        <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(0,255,136,0.1)" stroke-width="6"/>
+        <!-- Progress arc -->
+        <circle id="scoreArc" cx="50" cy="50" r="40" fill="none"
+          stroke="#00ff88" stroke-width="6"
+          stroke-linecap="round"
+          stroke-dasharray="251.2"
+          stroke-dashoffset="251.2"
+          transform="rotate(-90 50 50)"
+          style="filter:drop-shadow(0 0 6px #00ff88);transition:stroke-dashoffset 1.5s ease,stroke 0.5s ease"
+        />
+      </svg>
+      <div class="score-val">
+        <div class="score-number" id="scoreDisplay">—</div>
+        <div class="score-label">/ 10</div>
+      </div>
+    </div>
+
+    <div class="score-info">
+      <div class="score-verdict" id="verdictDisplay">ANALYSING...</div>
+      <div class="score-meta">
+        <span class="score-chip">TASK <strong id="chipTaskId">—</strong></span>
+        <span class="score-chip">CONFIDENCE <strong id="chipConf">—</strong></span>
+        <span class="score-chip">STATUS <strong id="chipStatus">—</strong></span>
+      </div>
+      <div class="task-id-display" id="taskIdDisplay">UUID: —</div>
+    </div>
+  </div>
+
+  <!-- Panels -->
+  <div class="panels-container">
+
+    <!-- Static Analysis -->
+    <div class="panel" id="panelStatic">
+      <div class="panel-header">
+        <div class="panel-title"><span class="panel-dot"></span>Static Analysis</div>
+        <div class="panel-actions">
+          <button class="panel-btn" onclick="toggleMax('panelStatic', this)">⤢ MAX</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div id="staticContent" class="json-pre">Awaiting results...</div>
+      </div>
+    </div>
+
+    <!-- Dynamic Analysis -->
+    <div class="panel" id="panelDynamic">
+      <div class="panel-header">
+        <div class="panel-title"><span class="panel-dot"></span>Dynamic Analysis</div>
+        <div class="panel-actions">
+          <button class="panel-btn" onclick="toggleMax('panelDynamic', this)">⤢ MAX</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div id="dynamicContent">Awaiting results...</div>
+      </div>
+    </div>
+
+    <!-- Pseudo Code -->
+    <div class="panel" id="panelPseudo">
+      <div class="panel-header">
+        <div class="panel-title"><span class="panel-dot"></span>Pseudo Code / Behavior</div>
+        <div class="panel-actions">
+          <button class="panel-btn" onclick="toggleMax('panelPseudo', this)">⤢ MAX</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <pre id="pseudoContent" class="pseudo-pre">Awaiting results...</pre>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const FACTS = [
+  "Packed malware hides code using compression or encryption.",
+  "Dynamic analysis executes malware inside a sandbox environment.",
+  "C2 servers control infected machines remotely over the internet.",
+  "Rootkits hide their presence by modifying OS kernel structures.",
+  "Ransomware encrypts victim files and demands cryptocurrency payment.",
+  "Fileless malware operates entirely in memory — leaving no disk trace.",
+  "Code injection injects malicious code into legitimate running processes.",
+  "Polymorphic malware rewrites its own code to evade signature detection.",
+  "Zero-day exploits target vulnerabilities with no available patch.",
+  "Botnets coordinate thousands of infected machines simultaneously."
+];
+
+let factIndex = 0;
+function rotateFact() {
+  const el = document.getElementById('factText');
+  el.style.opacity = '0';
+  setTimeout(() => {
+    factIndex = (factIndex + 1) % FACTS.length;
+    el.textContent = FACTS[factIndex];
+    el.style.opacity = '1';
+  }, 500);
+}
+setInterval(rotateFact, 10000);
+// Show first real fact after short delay
+setTimeout(() => {
+  document.getElementById('factText').textContent = FACTS[0];
+}, 800);
+
+// Panel maximize
+function toggleMax(panelId, btn) {
+  const panel = document.getElementById(panelId);
+  const isMax = panel.classList.toggle('maximized');
+  btn.textContent = isMax ? '⤡ RESTORE' : '⤢ MAX';
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.panel.maximized').forEach(p => {
+      p.classList.remove('maximized');
+      p.querySelector('.panel-btn').textContent = '⤢ MAX';
+    });
+  }
+});
+
+// Syntax highlighting helpers
+function highlightJSON(obj) {
+  const json = JSON.stringify(obj, null, 2);
+  return json
+    .replace(/("[\w]+")\s*:/g, '<span class="json-key">$1</span>:')
+    .replace(/: (".*?")/g, ': <span class="json-string">$1</span>')
+    .replace(/: (\d+\.?\d*)/g, ': <span class="json-number">$1</span>')
+    .replace(/: (true|false|null)/g, ': <span class="json-bool">$1</span>');
+}
+
+function high_Pseudo(code) {
+  return code
+    .replace(/(\/\/.*)/g, '<span class="pseudo-comment">$1</span>')
+    .replace(/\b(function|if|else|return|var|let|const|for|while)\b/g, '<span class="pseudo-keyword">$1</span>')
+    .replace(/([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/g, '<span class="pseudo-func">$1</span>(')
+    .replace(/(['"].*?['"])/g, '<span class="pseudo-string">$1</span>');
+}
+
+function highlightPseudo(code){
+
+  if(!code) return "// No pseudo code available";
+
+  // Escape HTML first (important for safety)
+  code = code
+    .replace(/&/g,"&amp;")
+    .replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;");
+
+  // Simple keyword highlighting
+  const keywords = [
+    "void","int","char","return","if","else",
+    "while","for","break","continue"
+  ];
+
+  keywords.forEach(k=>{
+    const regex = new RegExp("\\b"+k+"\\b","g");
+    code = code.replace(regex, `<span class="pseudo-kw">${k}</span>`);
+  });
+
+  // highlight function calls
+  code = code.replace(
+    /\b([A-Za-z0-9_]+)\(/g,
+    `<span class="pseudo-fn">$1</span>(`
+  );
+
+  // preserve line breaks
+  return code.replace(/\n/g,"<br>");
+}
+
+// Score arc animation
+function animateScore(score, max = 10) {
+  const arc = document.getElementById('scoreArc');
+  const circumference = 251.2;
+  const pct = Math.min(score / max, 1);
+  const offset = circumference * (1 - pct);
+  arc.style.strokeDashoffset = offset;
+
+  // Color by threat level
+  if (score <= 3) {
+    arc.style.stroke = '#00ff88';
+    arc.style.filter = 'drop-shadow(0 0 6px #00ff88)';
+  } else if (score <= 6) {
+    arc.style.stroke = '#ffaa00';
+    arc.style.filter = 'drop-shadow(0 0 6px #ffaa00)';
+  } else {
+    arc.style.stroke = '#ff3355';
+    arc.style.filter = 'drop-shadow(0 0 6px #ff3355)';
+  }
+}
+
+// Populate UI
+function populateResults(data) {
+  // const { dynamic, static: staticData, pseudo } = data;
+  // ✅ safe — no destructuring of reserved word
+  const dynamic    = data.dynamic;
+  const staticData = data.static;
+  const pseudo     = data.pseudo;
+  // Score section
+  const score = dynamic?.score ?? 0;
+  const verdict = dynamic?.verdict ?? 'Unknown';
+  const confidence = dynamic?.confidence ?? 0;
+  const taskIdInt = dynamic?.task_id ?? '—';
+
+  document.getElementById('scoreDisplay').textContent = score;
+  document.getElementById('verdictDisplay').textContent = verdict.toUpperCase();
+  document.getElementById('chipTaskId').textContent = '#' + taskIdInt;
+  document.getElementById('chipConf').textContent = (confidence * 100).toFixed(0) + '%';
+  document.getElementById('chipStatus').textContent = 'COMPLETED';
+
+  setTimeout(() => animateScore(score), 200);
+
+  // Dynamic panel
+  const confPct = (confidence * 100).toFixed(0);
+  document.getElementById('dynamicContent').innerHTML = `
+    <div class="dynamic-row">
+      <span class="dynamic-key">Task ID</span>
+      <span class="dynamic-val">#${taskIdInt}</span>
+    </div>
+    <div class="dynamic-row">
+      <span class="dynamic-key">Malware Score</span>
+      <span class="dynamic-val">${score} / 10</span>
+    </div>
+    <div class="dynamic-row">
+      <span class="dynamic-key">Verdict</span>
+      <span class="dynamic-val">${verdict}</span>
+    </div>
+    <div class="dynamic-row">
+      <span class="dynamic-key">Confidence</span>
+      <div class="confidence-bar-wrap">
+        <div class="confidence-bar"><div class="confidence-fill" style="width:0%" id="confFill"></div></div>
+        <span class="dynamic-val">${confPct}%</span>
+      </div>
+    </div>
+    <a class="cape-link" href="http://0.0.0.0:8080/analysis/${taskIdInt}/" target="_blank" rel="noopener">
+      <span class="cape-link-icon">⬡</span>
+      <span class="cape-link-text">
+        VIEW FULL CAPE REPORT
+        <span class="cape-link-sub">http://0.0.0.0:8080/analysis/${taskIdInt}/</span>
+      </span>
+      <span class="cape-link-arrow">→</span>
+    </a>
+  `;
+  setTimeout(() => {
+    const fill = document.getElementById('confFill');
+    if (fill) fill.style.width = confPct + '%';
+  }, 400);
+
+  // Static panel
+  // document.getElementById('staticContent').innerHTML = highlightJSON(staticData);
+// Static panel
+ console.log('RAW staticData:', JSON.stringify(staticData));
+  const sPred    = (staticData?.prediction  ?? '—').toUpperCase();
+  const sVerdict = staticData?.verdict       ?? '—';
+  const sBenign  = parseFloat(staticData?.scores?.benign  ?? staticData?.scores?.BENIGN  ?? 0);
+  const sMalware = parseFloat(staticData?.scores?.malware ?? staticData?.scores?.MALWARE ?? 0);
+  const sNodes   = staticData?.nodes         ?? '—';
+  const sEdges   = staticData?.edges         ?? '—';
+  const sTime    = staticData?.analysis_time ?? '—';
+  const sFile    = staticData?.file_analyzed ?? '—';
+  const sBadgeClass = sPred === 'BENIGN' ? 'benign' : sPred === 'MALWARE' ? 'malware' : 'unknown';
+
+  document.getElementById('staticContent').innerHTML = `
+    <div class="dynamic-row">
+      <span class="dynamic-key">Prediction</span>
+      <span class="verdict-badge ${sBadgeClass}">${sPred}</span>
+    </div>
+    <div class="dynamic-row">
+      <span class="dynamic-key">Benign Score</span>
+      <div class="score-bar-wrap">
+        <div class="score-bar"><div class="score-bar-fill benign" style="width:0%" id="barBenign"></div></div>
+        <span class="dynamic-val">${sBenign.toFixed(2)}%</span>
+      </div>
+    </div>
+    <div class="dynamic-row">
+      <span class="dynamic-key">Malware Score</span>
+      <div class="score-bar-wrap">
+        <div class="score-bar"><div class="score-bar-fill malware" style="width:0%" id="barMalware"></div></div>
+        <span class="dynamic-val">${sMalware.toFixed(2)}%</span>
+      </div>
+    </div>
+    <div class="dynamic-row">
+      <span class="dynamic-key">Verdict</span>
+      <span class="dynamic-val" style="max-width:60%;text-align:right;opacity:0.85">${sVerdict}</span>
+    </div>
+    <div class="dynamic-row">
+      <span class="dynamic-key">CFG Nodes</span>
+      <span class="dynamic-val">${sNodes.toLocaleString()}</span>
+    </div>
+    <div class="dynamic-row">
+      <span class="dynamic-key">CFG Edges</span>
+      <span class="dynamic-val">${sEdges.toLocaleString()}</span>
+    </div>
+    <div class="dynamic-row">
+      <span class="dynamic-key">Analysed At</span>
+      <span class="dynamic-val" style="font-size:0.65rem;opacity:0.7">${sTime}</span>
+    </div>
+    <div class="dynamic-row">
+      <span class="dynamic-key">File</span>
+      <span class="dynamic-val" style="font-size:0.63rem;opacity:0.55;max-width:60%;text-align:right;word-break:break-all">${sFile}</span>
+    </div>
+  `;
+  setTimeout(() => {
+    const bb = document.getElementById('barBenign');
+    const bm = document.getElementById('barMalware');
+    if (bb) bb.style.width = Math.min(sBenign, 100) + '%';
+    if (bm) bm.style.width = Math.min(sMalware, 100) + '%';
+  }, 400);
+
+  // Pseudo panel
+
+  // Pseudo panel
+const pseudoText = pseudo?.output || pseudo || "// No pseudo code available";
+
+// optional syntax highlight
+const formattedPseudo = highlightPseudo(pseudoText);
+
+document.getElementById("pseudoContent").innerHTML = formattedPseudo;
+
+
+  // document.getElementById('pseudoContent').innerHTML = highlightPseudo(pseudo || '// No pseudo code available');
+}
+
+// Polling
+const params = new URLSearchParams(window.location.search);
+const taskId = params.get('task_id');
+
+if (!taskId) {
+  document.getElementById('loadingOverlay').innerHTML = `
+    <div style="text-align:center;opacity:0.5;font-size:0.85rem;letter-spacing:0.1em">
+      <div style="font-size:3rem;margin-bottom:16px">⚠</div>
+      No task ID provided.<br><a href="/" style="color:var(--green)">Submit a sample</a>
+    </div>`;
+} else {
+  document.getElementById('headerTaskId').textContent = 'TASK: ' + taskId.slice(0,8).toUpperCase() + '...';
+  document.getElementById('taskIdDisplay').textContent = 'UUID: ' + taskId;
+
+  async function poll() {
+    try {
+      const res = await fetch('/results/' + taskId);
+      const data = await res.json();
+
+      if (data.status === 'processing') {
+        setTimeout(poll, 2000);
+      } else if (data.status === 'completed') {
+        populateResults(data);
+        document.getElementById('loadingOverlay').classList.add('hide');
+        setTimeout(() => {
+          document.getElementById('appShell').classList.add('visible');
+          document.getElementById('loadingOverlay').style.display = 'none';
+        }, 800);
+      } else {
+        document.getElementById('loadingOverlay').innerHTML = `
+          <div style="text-align:center;opacity:0.5;font-size:0.85rem;letter-spacing:0.1em">
+            <div style="font-size:3rem;margin-bottom:16px">⚠</div>
+            Task not found or error occurred.<br><a href="/" style="color:var(--green)">Submit a new sample</a>
+          </div>`;
+      }
+    } catch (e) {
+      setTimeout(poll, 3000);
+    }
+  }
+
+  poll();
+}
+</script>
+</body>
+</html>

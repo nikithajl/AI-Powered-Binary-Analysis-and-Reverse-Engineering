@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analysis Results</title>
+
+<style>
+
+*{
+margin:0;
+padding:0;
+box-sizing:border-box;
+}
+
+body{
+font-family:'Courier New', monospace;
+background:black;
+color:#00ff88;
+height:100vh;
+overflow:hidden;
+}
+
+/* main container */
+
+#main-container{
+display:flex;
+flex-direction:column;
+height:100vh;
+padding:10px;
+gap:10px;
+}
+
+/* loading overlay */
+
+#loading-screen{
+position:fixed;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background:black;
+display:flex;
+flex-direction:column;
+align-items:center;
+justify-content:center;
+z-index:1000;
+}
+
+.loader{
+border:6px solid #003300;
+border-top:6px solid #00ff88;
+border-radius:50%;
+width:70px;
+height:70px;
+animation:spin 1s linear infinite;
+margin-bottom:20px;
+}
+
+@keyframes spin{
+0%{transform:rotate(0deg)}
+100%{transform:rotate(360deg)}
+}
+
+.loading-text{
+font-size:18px;
+letter-spacing:2px;
+}
+
+/* malware score */
+
+#score-panel{
+height:50vh;
+border:2px solid #08330b;
+background:rgba(3, 7, 3, 0.6);
+border-radius:8px;
+display:flex;
+align-items:center;
+justify-content:space-around;
+box-shadow:0 0 20px #002d8e inset;
+}
+
+.score-meter{
+width:300px;
+height:300px;
+border-radius:50%;
+border:6px solid #00ff88;
+display:flex;
+align-items:center;
+justify-content:center;
+font-size:75px;
+}
+
+/* panels container */
+
+#analysis-container{
+flex:1;
+display:grid;
+grid-template-columns:1fr 1fr 1fr;
+gap:10px;
+}
+
+/* generic panel */
+
+.panel{
+border:2px solid #042877;
+background:rgba(0,20,0,0.8);
+display:flex;
+flex-direction:column;
+resize:both;
+overflow:hidden;
+min-width:300px;
+min-height:300px;
+
+max-height:100%;
+
+border-radius:6px;
+}
+
+#score-label{
+    font-size:75px;
+}
+#score-label:hover{
+    color: crimson;
+}
+#malware-fact{
+margin-top:20px;
+font-size:14px;
+color:#00ffaa;
+text-align:center;
+width:60%;
+opacity:0.8;
+}
+
+/* header */
+
+.panel-header{
+background:#001a00;
+padding:8px;
+font-weight:bold;
+display:flex;
+justify-content:space-between;
+cursor:pointer;
+border-bottom:1px solid #00ff88;
+}
+
+/* content */
+
+.panel-content{
+flex:1;
+overflow:auto;
+padding:10px;
+font-size:13px;
+}
+
+/* maximize */
+
+.panel.maximized{
+position:fixed;
+top:10px;
+left:10px;
+width:calc(100% - 20px);
+height:calc(100% - 20px);
+z-index:500;
+}
+
+/* scroll styling */
+
+.panel-content::-webkit-scrollbar{
+width:8px;
+}
+
+.panel-content::-webkit-scrollbar-thumb{
+background:#00ff88;
+}
+
+/* code blocks */
+
+pre{
+white-space:pre-wrap;
+word-wrap:break-word;
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="loading-screen">
+
+<div class="loader"></div>
+<div class="loading-text">
+Fetching CAPE Analysis Results... Please Wait
+</div>
+<div id="malware-fact">
+Analyzing malware behavior...
+</div>
+
+</div>
+
+
+<div id="main-container">
+
+<!-- SCORE PANEL -->
+
+<div id="score-panel">
+
+<div id="score-label">
+Malware Score 🕸️
+</div>
+
+<div class="score-meter" id="score-value">
+0
+</div>
+
+</div>
+
+
+<!-- ANALYSIS PANELS -->
+
+<div id="analysis-container">
+
+<div class="panel" id="static-panel">
+
+<div class="panel-header">
+Static Analysis
+<button onclick="toggleMax(event,'static-panel')">⬜</button>
+</div>
+
+<div class="panel-content" id="static-content">
+Static Analysis → Running
+</div>
+
+</div>
+
+
+<div class="panel" id="dynamic-panel">
+
+<div class="panel-header">
+Dynamic Analysis
+<button onclick="toggleMax(event,'dynamic-panel')">⬜</button>
+</div>
+
+<div class="panel-content" id="dynamic-content">
+Dynamic Analysis → Running
+</div>
+
+</div>
+
+
+<div class="panel" id="pseudo-panel">
+
+<div class="panel-header">
+Pseudo Code / Behavior
+<button onclick="toggleMax(event,'pseudo-panel')">⬜</button>
+</div>
+
+<div class="panel-content" id="pseudo-content">
+Pseudo Code → Running
+</div>
+
+</div>
+
+</div>
+
+</div>
+
+
+<script>
+const params = new URLSearchParams(window.location.search);
+const task_id = params.get("task_id");
+
+if(!task_id){
+    alert("No task ID found in URL");
+    throw new Error("Missing task ID");
+}
+
+// async function pollResults(){
+
+    const res = await fetch(`/results/${task_id}`);
+    const data = await res.json();
+
+    if(data.status === "processing"){
+        setTimeout(pollResults,2000);
+        return;
+    }
+    document.getElementById("loading-screen").style.display = "none";
+
+    document.getElementById("dynamic-content").innerText =
+        JSON.stringify(data.dynamic,null,2);
+
+    document.getElementById("static-content").innerText =
+        JSON.stringify(data.static,null,2);
+
+    document.getElementById("pseudo-content").innerText =
+        data.pseudo;
+
+    document.getElementById("score-value").innerText =
+    data.score || "0";
+
+}
+
+async function pollResults(){
+
+    try{
+
+        const res = await fetch(`/results/${task_id}`);
+
+        if(!res.ok){
+            console.error("Server returned error:",res.status);
+            setTimeout(pollResults,2000);
+            return;
+        }
+
+        const data = await res.json();
+
+        if(data.status === "processing"){
+            setTimeout(pollResults,2000);
+            return;
+        }
+
+        document.getElementById("loading-screen").style.display="none";
+
+        document.getElementById("dynamic-content").innerText =
+        JSON.stringify(data.dynamic,null,2);
+
+        document.getElementById("static-content").innerText =
+        JSON.stringify(data.static,null,2);
+
+        document.getElementById("pseudo-content").innerText =
+        data.pseudo;
+
+        document.getElementById("score-value").innerText =
+        data.dynamic?.score ?? "0";
+
+    }
+
+    catch(err){
+        console.error("Polling error:",err);
+        setTimeout(pollResults,3000);
+    }
+
+}
+pollResults();
+/* maximize / minimize */
+
+function toggleMax(e,id){
+
+e.stopPropagation()
+
+const panel=document.getElementById(id)
+
+panel.classList.toggle("maximized")
+
+}
+
+const facts=[
+
+"Did you know? The first PC virus was Brain (1986).",
+
+"Dynamic analysis observes malware behavior in a sandbox.",
+
+"Packed malware hides its code to evade detection.",
+
+"CAPE detects process injection techniques.",
+
+"Ransomware often deletes shadow copies to prevent recovery.",
+
+"Malware often communicates with Command & Control servers.",
+
+"High entropy in a file often indicates packing or encryption.",
+
+"Many malware samples use PowerShell to download payloads."
+
+]
+
+let factIndex=0
+
+function rotateFacts(){
+
+const factElement=document.getElementById("malware-fact")
+
+factElement.innerText=facts[factIndex]
+
+factIndex=(factIndex+1)%facts.length
+
+}
+
+rotateFacts()
+
+setInterval(rotateFacts,10000)
+
+</script>
+
+</body>
+</html>

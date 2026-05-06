@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Binary Analyzer // Upload</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --green: #00ff88;
+    --green-dim: #00cc66;
+    --green-dark: #003322;
+    --green-glow: rgba(0,255,136,0.15);
+    --red: #ff3355;
+    --bg: #000000;
+    --panel: #050f0a;
+    --border: rgba(0,255,136,0.3);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--green);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,136,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,136,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Scanlines */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.15) 2px,
+      rgba(0,0,0,0.15) 4px
+    );
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .noise {
+    position: fixed;
+    inset: 0;
+    opacity: 0.02;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    background-size: 200px 200px;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  /* Animated corner elements */
+  .corner {
+    position: fixed;
+    width: 60px;
+    height: 60px;
+    z-index: 3;
+    opacity: 0.4;
+  }
+  .corner.tl { top: 20px; left: 20px; border-top: 2px solid var(--green); border-left: 2px solid var(--green); }
+  .corner.tr { top: 20px; right: 20px; border-top: 2px solid var(--green); border-right: 2px solid var(--green); }
+  .corner.bl { bottom: 20px; left: 20px; border-bottom: 2px solid var(--green); border-left: 2px solid var(--green); }
+  .corner.br { bottom: 20px; right: 20px; border-bottom: 2px solid var(--green); border-right: 2px solid var(--green); }
+
+  /* Floating particles */
+  .particles {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    overflow: hidden;
+  }
+  .particle {
+    position: absolute;
+    width: 2px;
+    height: 2px;
+    background: var(--green);
+    border-radius: 50%;
+    animation: float linear infinite;
+    opacity: 0;
+  }
+  @keyframes float {
+    0% { transform: translateY(100vh) translateX(0); opacity: 0; }
+    10% { opacity: 0.6; }
+    90% { opacity: 0.6; }
+    100% { transform: translateY(-10vh) translateX(20px); opacity: 0; }
+  }
+
+  /* Header */
+  .header {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    padding: 16px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    background: rgba(0,0,0,0.8);
+    backdrop-filter: blur(10px);
+    z-index: 10;
+  }
+  .logo {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.1rem;
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    color: var(--green);
+    text-shadow: 0 0 20px var(--green);
+  }
+  .logo span { color: var(--red); }
+  .status-bar {
+    font-size: 0.7rem;
+    opacity: 0.5;
+    letter-spacing: 0.1em;
+  }
+  .status-dot {
+    display: inline-block;
+    width: 6px; height: 6px;
+    background: var(--green);
+    border-radius: 50%;
+    margin-right: 6px;
+    animation: blink 1.5s infinite;
+    box-shadow: 0 0 6px var(--green);
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+  /* Main card */
+  .container {
+    position: relative;
+    z-index: 5;
+    width: 100%;
+    max-width: 560px;
+    padding: 0 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    animation: fadeIn 0.8s ease forwards;
+  }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+
+  .title-block {
+    text-align: center;
+    margin-bottom: 8px;
+  }
+  .title-main {
+    padding-top: 30px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 2rem;
+    font-weight: 900;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--green);
+    text-shadow: 0 0 30px var(--green), 0 0 60px rgba(0,255,136,0.3);
+    line-height: 1.2;
+  }
+  .title-sub {
+    font-size: 0.72rem;
+    letter-spacing: 0.25em;
+    opacity: 0.45;
+    margin-top: 8px;
+    text-transform: uppercase;
+  }
+
+  .card {
+    width: 100%;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 36px;
+    position: relative;
+    box-shadow: 0 0 40px rgba(0,255,136,0.08), inset 0 0 40px rgba(0,255,136,0.02);
+  }
+  .card::before {
+    content: '';
+    position: absolute;
+    top: -1px; left: 20px; right: 20px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--green), transparent);
+  }
+  .card-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    opacity: 0.4;
+    text-transform: uppercase;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Drop zone */
+  .drop-zone {
+    border: 1px dashed rgba(0,255,136,0.35);
+    border-radius: 3px;
+    padding: 40px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+    background: rgba(0,255,136,0.02);
+  }
+  .drop-zone:hover, .drop-zone.dragover {
+    border-color: var(--green);
+    background: rgba(0,255,136,0.05);
+    box-shadow: 0 0 20px rgba(0,255,136,0.1);
+  }
+  .drop-zone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+  .drop-icon {
+    font-size: 2.5rem;
+    margin-bottom: 12px;
+    filter: drop-shadow(0 0 8px var(--green));
+    display: block;
+  }
+  .drop-title {
+    font-size: 0.85rem;
+    letter-spacing: 0.1em;
+    margin-bottom: 6px;
+    color: var(--green);
+  }
+  .drop-sub {
+    font-size: 0.68rem;
+    opacity: 0.35;
+    letter-spacing: 0.05em;
+  }
+  .file-name {
+    margin-top: 12px;
+    font-size: 0.75rem;
+    color: var(--green);
+    opacity: 0.7;
+    letter-spacing: 0.05em;
+    min-height: 18px;
+    transition: all 0.3s;
+  }
+
+  /* Metadata row */
+  .meta-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .meta-item {
+    background: rgba(0,255,136,0.03);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 10px 12px;
+    font-size: 0.65rem;
+    letter-spacing: 0.05em;
+  }
+  .meta-item .label { opacity: 0.35; display: block; margin-bottom: 3px; text-transform: uppercase; }
+  .meta-item .value { color: var(--green); font-size: 0.78rem; }
+
+  /* Submit button */
+  .btn-submit {
+    width: 100%;
+    margin-top: 20px;
+    padding: 14px;
+    background: transparent;
+    border: 1px solid var(--green);
+    color: var(--green);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 3px;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.3s ease;
+  }
+  .btn-submit::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--green);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.3s ease;
+    z-index: -1;
+  }
+  .btn-submit:hover {
+    color: #000;
+    box-shadow: 0 0 30px rgba(0,255,136,0.4);
+  }
+  .btn-submit:hover::before { transform: scaleX(1); }
+  .btn-submit:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+  .btn-submit:disabled::before { transform: scaleX(0); }
+
+  /* Progress bar */
+  .progress-wrap {
+    margin-top: 14px;
+    height: 2px;
+    background: rgba(0,255,136,0.1);
+    border-radius: 2px;
+    overflow: hidden;
+    display: none;
+  }
+  .progress-bar {
+    height: 100%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    width: 0%;
+    transition: width 0.3s ease;
+    animation: pulse-bar 1.5s ease-in-out infinite;
+  }
+  @keyframes pulse-bar { 0%,100%{box-shadow:0 0 4px var(--green)} 50%{box-shadow:0 0 12px var(--green)} }
+
+  /* Info strip */
+  .info-strip {
+    width: 100%;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .info-pill {
+    font-size: 0.62rem;
+    letter-spacing: 0.12em;
+    opacity: 0.3;
+    border: 1px solid rgba(0,255,136,0.15);
+    padding: 4px 10px;
+    border-radius: 20px;
+    text-transform: uppercase;
+  }
+
+  /* Error message */
+  .error-msg {
+    color: var(--red);
+    font-size: 0.72rem;
+    margin-top: 10px;
+    display: none;
+    letter-spacing: 0.05em;
+  }
+</style>
+</head>
+<body>
+
+<div class="noise"></div>
+<div class="corner tl"></div>
+<div class="corner tr"></div>
+<div class="corner bl"></div>
+<div class="corner br"></div>
+<div class="particles" id="particles"></div>
+
+<header class="header">
+  <div class="logo">BINARY<span>ANALYSIS</span></div>
+  <div class="status-bar"><span class="status-dot"></span>SYSTEM ONLINE // SANDBOX READY</div>
+</header>
+
+<main class="container">
+  <div class="title-block">
+    <br>
+    <div class="title-main">THREAT<br>ANALYSIS</div>
+    <div class="title-sub">Upload malware sample for deep inspection</div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">// Sample Submission</div>
+
+    <div class="drop-zone" id="dropZone">
+      <input type="file" id="fileInput" />
+      <span class="drop-icon">⬡</span>
+      <div class="drop-title">DROP SAMPLE FILE</div>
+      <div class="drop-sub">or click to browse — all file types accepted</div>
+      <div class="file-name" id="fileName"></div>
+    </div>
+
+    <div class="meta-row">
+      <div class="meta-item">
+        <span class="label">Engine Version</span>
+        <span class="value">v4.2.1-alpha</span>
+      </div>
+      <div class="meta-item">
+        <span class="label">Analysis Mode</span>
+        <span class="value">FULL SANDBOX</span>
+      </div>
+      <div class="meta-item">
+        <span class="label">Ruleset</span>
+        <span class="value">YARA + Sigma</span>
+      </div>
+      <div class="meta-item">
+        <span class="label">Est. Duration</span>
+        <span class="value">~10 seconds</span>
+      </div>
+    </div>
+
+    <div class="error-msg" id="errorMsg">⚠ Please select a file before submitting.</div>
+
+    <button class="btn-submit" id="submitBtn" onclick="handleUpload()">
+      ⬡ &nbsp; SUBMIT FOR ANALYSIS
+    </button>
+
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-bar" id="progressBar"></div>
+    </div>
+  </div>
+
+  <div class="info-strip">
+    <span class="info-pill">Static Analysis</span>
+    <span class="info-pill">Dynamic Sandbox</span>
+    <span class="info-pill">Behavioral Heuristics</span>
+    <span class="info-pill">Pseudo-Code Decompilation</span>
+    <span class="info-pill">C2 Detection</span>
+  </div>
+</main>
+
+<script>
+  // Particles
+  const pContainer = document.getElementById('particles');
+  for (let i = 0; i < 25; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    p.style.left = Math.random() * 100 + '%';
+    p.style.animationDuration = (8 + Math.random() * 12) + 's';
+    p.style.animationDelay = (-Math.random() * 20) + 's';
+    p.style.width = p.style.height = (Math.random() > 0.5 ? '2px' : '1px');
+    pContainer.appendChild(p);
+  }
+
+  // Drag/drop
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const fileName = document.getElementById('fileName');
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) {
+      fileInput.files = e.dataTransfer.files;
+      fileName.textContent = '▶ ' + e.dataTransfer.files[0].name;
+    }
+  });
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length) fileName.textContent = '▶ ' + fileInput.files[0].name;
+  });
+
+  // Upload
+  async function handleUpload() {
+    const errMsg = document.getElementById('errorMsg');
+    errMsg.style.display = 'none';
+
+    if (!fileInput.files.length) {
+      errMsg.style.display = 'block';
+      return;
+    }
+
+    const btn = document.getElementById('submitBtn');
+    const progressWrap = document.getElementById('progressWrap');
+    const progressBar = document.getElementById('progressBar');
+
+    btn.disabled = true;
+    btn.textContent = '⬡   UPLOADING...';
+    progressWrap.style.display = 'block';
+    progressBar.style.width = '30%';
+
+    try {
+      const formData = new FormData();
+      formData.append('file', fileInput.files[0]);
+
+      progressBar.style.width = '60%';
+
+      const res = await fetch('/upload', { method: 'POST', body: formData });
+      progressBar.style.width = '90%';
+
+      const data = await res.json();
+      progressBar.style.width = '100%';
+
+      setTimeout(() => {
+        window.location.href = '/results.html?task_id=' + data.task_id;
+      }, 300);
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = '⬡   SUBMIT FOR ANALYSIS';
+      progressWrap.style.display = 'none';
+      errMsg.textContent = '⚠ Upload failed. Is the server running?';
+      errMsg.style.display = 'block';
+    }
+  }
+</script>
+</body>
+</html>

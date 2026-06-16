@@ -1,0 +1,215 @@
+import os
+import logging
+import pyghidra
+
+# -------------------------
+# Logging setup
+# -------------------------
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s"
+)
+
+# -------------------------
+# Start Ghidra JVM once
+# -------------------------
+
+logging.info("Starting Ghidra JVM...")
+pyghidra.start()
+logging.info("Ghidra JVM started")
+
+# -------------------------
+# Preferred entry names
+# -------------------------
+
+PREFERRED_FUNCTIONS = [
+    "main", "wmain",
+    "WinMain", "wWinMain",
+    "WinMainCRTStartup",
+    "mainCRTStartup",
+    "wmainCRTStartup",
+    "__tmainCRTStartup",
+    "_start",
+    "__libc_start_main",
+    "start",
+    "program_main",
+    "entry",
+    "entrypoint"
+]
+
+
+# -------------------------
+# Entry point detection
+# -------------------------
+
+def get_entry_function(program):
+
+    fm = program.getFunctionManager()
+    symbol_table = program.getSymbolTable()
+
+    entry = None
+
+    try:
+        entry_iter = symbol_table.getExternalEntryPointIterator()
+        for sym in entry_iter:
+            entry = sym.getAddress()
+            break
+    except Exception:
+        entry = None
+
+    if entry:
+        func = fm.getFunctionContaining(entry)
+        if func:
+            logging.info(f"Entry point function detected: {func.getName()}")
+            return func
+
+    return None
+
+
+# -------------------------
+# Preferred function search
+# -------------------------
+
+def find_preferred_function(program):
+
+    fm = program.getFunctionManager()
+    functions = list(fm.getFunctions(True))
+
+    func_dict = {f.getName(): f for f in functions}
+
+    # Exact match
+    for name in PREFERRED_FUNCTIONS:
+        if name in func_dict:
+            logging.info(f"Preferred function found: {name}")
+            return func_dict[name]
+
+    # Partial match
+    keywords = ["main", "start", "entry"]
+
+    for func in functions:
+        fname = func.getName().lower()
+        if any(k in fname for k in keywords):
+            logging.info(f"Partial match function found: {func.getName()}")
+            return func
+
+    return None
+
+
+# -------------------------
+# Largest function fallback
+# -------------------------
+
+def find_largest_function(program):
+
+    fm = program.getFunctionManager()
+    functions = list(fm.getFunctions(True))
+
+    if not functions:
+        return None
+
+    largest = max(functions, key=lambda f: f.getBody().getNumAddresses())
+
+    logging.warning(
+        f"No entry function detected, selecting largest function: {largest.getName()}"
+    )
+
+    return largest
+
+
+# -------------------------
+# Main extraction logic
+# -------------------------
+
+def extract_main_pseudocode(binary_path):
+
+    if not os.path.exists(binary_path):
+        raise FileNotFoundError(binary_path)
+
+    logging.info(f"Opening binary: {binary_path}")
+
+    try:
+
+        with pyghidra.open_program(
+            binary_path,
+            project_location="/tmp/ghidra_projects",
+            analyze=True
+        ) as flat_api:
+
+            from ghidra.app.decompiler import DecompInterface
+            from ghidra.util.task import ConsoleTaskMonitor
+
+            program = flat_api.getCurrentProgram()
+
+            decompiler = DecompInterface()
+            decompiler.openProgram(program)
+
+            monitor = ConsoleTaskMonitor()
+
+            # Detection priority
+            target_function = get_entry_function(program)
+
+            if not target_function:
+                target_function = find_preferred_function(program)
+
+            if not target_function:
+                target_function = find_largest_function(program)
+
+            if not target_function:
+                return {
+                    "status": "error",
+                    "message": "No suitable function found"
+                }
+
+            logging.info(f"Selected function: {target_function.getName()}")
+
+            result = decompiler.decompileFunction(target_function, 60, monitor)
+
+            if not result.decompileCompleted():
+                return {
+                    "status": "error",
+                    "message": "Decompilation failed"
+                }
+
+            pseudocode = result.getDecompiledFunction().getC()
+
+            return {
+                "status": "success",
+                "binary": os.path.basename(binary_path),
+                "function": target_function.getName(),
+                "entry_address": str(target_function.getEntryPoint()),
+                "pseudocode": pseudocode
+            }
+
+    except Exception as e:
+
+        logging.error(str(e))
+
+        return {
+            "status": "error",
+            "message": str(e)
+        }
+
+
+# -------------------------
+# Driver code
+# -------------------------
+
+if __name__ == "__main__":
+
+    sample_path = os.path.join(
+        os.getcwd(),
+        "uploads",
+        "calc.exe"
+    )
+
+    result = extract_main_pseudocode(sample_path)
+
+    if result["status"] == "success":
+
+        print("\n===== PSEUDOCODE =====\n")
+        print(result["pseudocode"])
+
+    else:
+
+        print("Error:", result["message"])
